@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Finance Tracker - Persistent Data</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500&display=swap" rel="stylesheet">
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: 'Kanit', sans-serif; background-color: #09090b; color: #e4e4e7; overflow-x: hidden; }
+        
+        input, select { 
+            background-color: #18181b !important; 
+            border: 1px solid #3f3f46 !important; 
+            color: #fff !important;
+            font-size: 13px !important;
+            padding: 8px 6px !important;
+            width: 100%;
+            min-width: 0;
+            border-radius: 8px;
+            outline: none;
+        }
+
+        input:focus { border-color: #6366f1 !important; }
+
+        .section-card { 
+            background-color: rgba(24, 24, 27, 0.7); 
+            border: 1px solid #27272a;
+        }
+
+        /* ปรับ Grid ให้รองรับปุ่มลบ */
+        .input-grid { 
+            display: grid; 
+            grid-template-columns: 1fr 0.7fr 0.6fr 32px; /* ชื่อ | เงิน | ช่วงเวลา | ลบ */
+            gap: 5px; 
+            align-items: center;
+        }
+
+        .btn-delete {
+            height: 32px;
+            width: 32px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #ef4444;
+            background: rgba(239, 68, 68, 0.1);
+            border-radius: 8px;
+            font-weight: bold;
+        }
+
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .animate-in { animation: fadeIn 0.2s ease-out; }
+    </style>
+</head>
+<body class="min-h-screen p-3 pb-10">
+
+    <div class="max-w-md mx-auto">
+        <header class="text-center py-4">
+            <h1 class="text-xl font-bold text-white tracking-tight">💰 วิเคราะห์สภาพคล่อง</h1>
+            <p class="text-zinc-500 text-[11px]">ข้อมูลจะถูกบันทึกไว้อัตโนมัติเมื่อกดคำนวณ</p>
+        </header>
+
+        <section class="section-card p-4 rounded-2xl mb-4">
+            <div class="flex justify-between items-center mb-3 border-b border-zinc-800 pb-2">
+                <h2 class="text-xs font-semibold text-blue-400 uppercase tracking-widest">🔵 ทรัพย์สิน:สิ่งที่นำเงินเข้ากระเป๋า</h2>
+                <button onclick="addRow('asset-list')" class="text-[10px] bg-blue-600/20 px-3 py-1 rounded-full text-blue-300">+ เพิ่ม</button>
+            </div>
+            <div id="asset-list" class="space-y-3">
+                </div>
+        </section>
+
+        <section class="section-card p-4 rounded-2xl mb-4">
+            <div class="flex justify-between items-center mb-3 border-b border-zinc-800 pb-2">
+                <h2 class="text-xs font-semibold text-orange-400 uppercase tracking-widest">🟠 หนี้สิน:สิ่งที่นำเงินออกจากกระเป๋า</h2>
+                <button onclick="addRow('debt-list')" class="text-[10px] bg-orange-600/20 px-3 py-1 rounded-full text-orange-300">+ เพิ่ม</button>
+            </div>
+            <div id="debt-list" class="space-y-3">
+                </div>
+        </section>
+
+        <div class="bg-zinc-900 border border-zinc-700 p-6 rounded-[2rem] shadow-2xl">
+            <div class="flex items-center justify-between gap-4">
+                <div id="mood-emoji" class="text-6xl">😶</div>
+                <div class="text-right">
+                    <p id="status-title" class="text-[11px] text-zinc-500 uppercase">สภาพคล่องสุทธิ</p>
+                    <div id="net-cashflow" class="text-2xl font-bold my-1">0.00</div>
+                    <p id="summary-detail" class="text-[11px] text-zinc-400"></p>
+                </div>
+            </div>
+            <div class="grid grid-cols-2 gap-4 mt-6 text-center border-t border-zinc-800/50 pt-5">
+                <div class="bg-black/20 p-2 rounded-xl">
+                    <p class="text-[9px] text-zinc-500 uppercase">ความครอบคลุม</p>
+                    <div id="liquidity-percent" class="text-sm font-bold">0%</div>
+                </div>
+                <div class="bg-black/20 p-2 rounded-xl">
+                    <p class="text-[9px] text-zinc-500 uppercase">ภาระต่อรายได้</p>
+                    <div id="debt-ratio" class="text-sm font-bold">0%</div>
+                </div>
+            </div>
+        </div>
+
+        <button onclick="calculate()" class="w-full mt-5 bg-white text-black text-sm font-bold py-4 rounded-2xl active:scale-95 shadow-xl transition-all">
+            บันทึกและคำนวณ ⚡
+        </button>
+    </div>
+
+    <script>
+        // โหลดข้อมูลเมื่อเปิดเว็บ
+        window.onload = function() {
+            loadData('asset-list', 'saved_assets');
+            loadData('debt-list', 'saved_debts');
+            calculate(false); // คำนวณเบื้องต้นโดยไม่บันทึกซ้ำ
+        };
+
+        function addRow(containerId, data = {name: '', amount: '', period: '30'}) {
+            const container = document.getElementById(containerId);
+            const type = containerId.split('-')[0];
+            const div = document.createElement('div');
+            div.className = "input-grid animate-in";
+            div.innerHTML = `
+                <input type="text" placeholder="ชื่อ" class="${type}-name" value="${data.name}">
+                <input type="number" placeholder="เงิน" class="${type}-amount" value="${data.amount}">
+                <select class="${type}-period">
+                    <option value="1" ${data.period == '1' ? 'selected' : ''}>วัน</option>
+                    <option value="7" ${data.period == '7' ? 'selected' : ''}>สัปดาห์</option>
+                    <option value="30" ${data.period == '30' ? 'selected' : ''}>เดือน</option>
+                    <option value="365" ${data.period == '365' ? 'selected' : ''}>/ปี</option>
+                </select>
+                <button onclick="this.parentElement.remove()" class="btn-delete">×</button>
+            `;
+            container.appendChild(div);
+        }
+
+        function calculate(shouldSave = true) {
+            const assets = processGroup('asset');
+            const debts = processGroup('debt');
+
+            if (shouldSave) {
+                localStorage.setItem('saved_assets', JSON.stringify(assets.raw));
+                localStorage.setItem('saved_debts', JSON.stringify(debts.raw));
+            }
+
+            const netCashflow = assets.monthly - debts.monthly;
+            const liqPercent = debts.monthly > 0 ? (assets.monthly / debts.monthly) * 100 : (assets.monthly > 0 ? 100 : 0);
+            const dRatio = assets.monthly > 0 ? (debts.monthly / assets.monthly) * 100 : (debts.monthly > 0 ? 100 : 0);
+
+            // แสดงผล UI
+            const cfEl = document.getElementById('net-cashflow');
+            cfEl.innerText = (netCashflow >= 0 ? '+' : '') + netCashflow.toLocaleString(undefined, {minimumFractionDigits: 2});
+            cfEl.className = `text-2xl font-bold ${netCashflow >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+            
+            document.getElementById('liquidity-percent').innerText = liqPercent.toFixed(1) + '%';
+            document.getElementById('debt-ratio').innerText = dRatio.toFixed(1) + '%';
+
+            let mood = "😶";
+            if (netCashflow > 0) mood = liqPercent >= 150 ? "🤑" : "😊";
+            else if (netCashflow < 0) mood = "😰";
+            else if (assets.monthly > 0) mood = "😐";
+
+            document.getElementById('mood-emoji').innerText = mood;
+            document.getElementById('summary-detail').innerText = `ส่วนต่าง: ${netCashflow.toLocaleString()} บ./ด.`;
+        }
+
+        function processGroup(type) {
+            let monthlyTotal = 0;
+            let rawData = [];
+            const names = document.getElementsByClassName(`${type}-name`);
+            const amounts = document.getElementsByClassName(`${type}-amount`);
+            const periods = document.getElementsByClassName(`${type}-period`);
+
+            for(let i=0; i<names.length; i++) {
+                const amt = Number(amounts[i].value) || 0;
+                const per = Number(periods[i].value) || 30;
+                monthlyTotal += amt * (30 / per);
+                rawData.push({ name: names[i].value, amount: amounts[i].value, period: periods[i].value });
+            }
+            // กรองรายการว่างออกก่อนบันทึก
+            return { monthly: monthlyTotal, raw: rawData.filter(item => item.name || item.amount) };
+        }
+
+        function loadData(containerId, storageKey) {
+            const data = JSON.parse(localStorage.getItem(storageKey) || '[]');
+            if (data.length > 0) {
+                data.forEach(item => addRow(containerId, item));
+            } else {
+                addRow(containerId); // เพิ่มแถวเปล่าถ้าไม่มีข้อมูล
+            }
+        }
+    </script>
+</body>
+</html>
